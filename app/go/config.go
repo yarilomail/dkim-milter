@@ -19,7 +19,9 @@ const (
 	// Postfix keeps one milter connection for a whole SMTP session and is
 	// silent on it while the client sends, so the read timeout outlasts any
 	// session; it only frees connections that nobody will use again.
-	defaultMilterRead     = 3600
+	defaultMilterRead = 3600
+	// defaultLookupTimeout bounds one key lookup, in seconds.
+	defaultLookupTimeout  = 10
 	defaultMilterWrite    = 60
 	defaultSignHopsBefore = 0
 	defaultSATokenFile    = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -53,6 +55,9 @@ type config struct {
 
 	milterRead  time.Duration
 	milterWrite time.Duration
+	// lookupTimeout is LOOKUP_TIMEOUT_SECONDS: one key lookup, a database
+	// query and a Vault decrypt.
+	lookupTimeout time.Duration
 
 	signAuth string
 	// signDomain is SIGN_DOMAIN: when set, a forwarded message is signed
@@ -157,6 +162,11 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	c.milterRead, c.milterWrite = time.Duration(read)*time.Second, time.Duration(write)*time.Second
+	lookup, err := positive("LOOKUP_TIMEOUT_SECONDS", defaultLookupTimeout)
+	if err != nil {
+		return c, err
+	}
+	c.lookupTimeout = time.Duration(lookup) * time.Second
 	switch c.signAuth = strings.ToLower(env("SIGN_AUTH", signAuthAligned)); c.signAuth {
 	case signAuthAligned, signAuthAny:
 	default:

@@ -87,11 +87,20 @@ type keyCache struct {
 	inflight map[string]*call
 	withKey  int
 	bg       sync.WaitGroup
+	// timeout bounds one key lookup: a database query and a Vault decrypt.
+	timeout time.Duration
 }
 
-func newKeyCache(fetch func(context.Context, string) (row, bool, error), dec decryptor, size int, ttl, missTTL time.Duration) *keyCache {
-	return &keyCache{fetch: fetch, dec: dec, size: size, ttl: ttl, missTTL: missTTL, now: time.Now,
+func newKeyCache(fetch func(context.Context, string) (row, bool, error), dec decryptor, size int, ttl, missTTL, timeout time.Duration) *keyCache {
+	return &keyCache{fetch: fetch, dec: dec, size: size, ttl: ttl, missTTL: missTTL, timeout: timeout, now: time.Now,
 		entries: map[string]*entry{}, lru: list.New(), inflight: map[string]*call{}}
+}
+
+// lookupBounded is lookup under the cache's own deadline.
+func (c *keyCache) lookupBounded(domain string) (key, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	return c.lookup(ctx, domain)
 }
 
 func rowID(r row) [32]byte {
@@ -146,7 +155,7 @@ func (c *keyCache) lookup(ctx context.Context, domain string) (key, bool, error)
 // entry is served meanwhile and stays when the read fails.
 func (c *keyCache) revalidate(domain string, prev *entry, cl *call) {
 	defer c.bg.Done()
-	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
 	c.finish(domain, cl, func() (*entry, error) { return c.refresh(ctx, domain, prev) })
 }

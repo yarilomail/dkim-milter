@@ -20,6 +20,10 @@ milterReadTimeoutSeconds: 3600
 # A reply Postfix does not take within this closes the connection.
 milterWriteTimeoutSeconds: 60
 
+# One deadline for a key lookup: the database query and the Vault decrypt.
+# Past it the message is tempfailed unless the key is cached.
+lookupTimeoutSeconds: 10
+
 # Who may reach the milter port. Needs a CNI that enforces NetworkPolicy
 # (Calico, Cilium, the kube-router built into k3s); flannel alone ignores it.
 networkPolicy:
