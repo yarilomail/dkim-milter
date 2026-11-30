@@ -265,10 +265,10 @@ func TestOnlyYariloGeneratedMailIsSignedOnTheWayOut(t *testing.T) {
 		signed  bool
 		counter string
 	}{
-		{"vacation reply", ruleMsg{"fwd_out", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-replied (vacation)"}}}, true, "signed"},
-		{"rejection", ruleMsg{"fwd_out", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-replied (rejected)"}}}, true, "signed"},
-		{"notification", ruleMsg{"fwd_out", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-notified"}}}, true, "signed"},
-		{"redirect", ruleMsg{"fwd_out", "bob@example.net", [][2]string{sieve, {"X-Sieve-Redirected-From", "alice@example.org"}, {"Received", "by relay-fwd"}, {"Received", "by mx"}, from}}, false, "not_signed_by_rule"},
+		{"vacation reply", ruleMsg{"fwd_out@d00001.test", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-replied (vacation)"}}}, true, "signed"},
+		{"rejection", ruleMsg{"fwd_out@d00001.test", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-replied (rejected)"}}}, true, "signed"},
+		{"notification", ruleMsg{"fwd_out@d00001.test", "bob@example.net", [][2]string{sieve, from, {"Auto-Submitted", "auto-notified"}}}, true, "signed"},
+		{"redirect", ruleMsg{"fwd_out@d00001.test", "bob@example.net", [][2]string{sieve, {"X-Sieve-Redirected-From", "alice@example.org"}, {"Received", "by relay-fwd"}, {"Received", "by mx"}, from}}, false, "not_signed_by_rule"},
 		{"another login", ruleMsg{"someone", "bob@example.net", [][2]string{sieve, from}}, false, "not_signed_by_rule"},
 		{"no login", ruleMsg{"", "bob@example.net", [][2]string{sieve, from}}, false, "unauthorized"},
 	} {
