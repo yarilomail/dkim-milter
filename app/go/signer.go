@@ -2,21 +2,16 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/mail"
 	"net/textproto"
 	"strings"
-	"time"
 
 	"github.com/0kaba0hub/go-milter"
 	"github.com/emersion/go-msgauth/dkim"
 )
-
-// lookupTimeout bounds one key lookup: a database query and a Vault decrypt.
-const lookupTimeout = 10 * time.Second
 
 // session signs one message as it streams: the signer is made at the end of
 // the headers and the body goes straight into it, so no body is held.
@@ -195,9 +190,7 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 		}
 		return milter.RespAccept, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
-	k, ok, err := s.keys.lookup(ctx, d.keyDomain)
-	cancel()
+	k, ok, err := s.keys.lookupBounded(d.keyDomain)
 	if err != nil {
 		// lookup fails only as errUnavailable: no key in the cache and none to
 		// be read now. The MTA keeps the message and tries again, rather than

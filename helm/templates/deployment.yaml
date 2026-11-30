@@ -49,6 +49,8 @@ spec:
               value: {{ .Values.milterReadTimeoutSeconds | quote }}
             - name: MILTER_WRITE_TIMEOUT_SECONDS
               value: {{ .Values.milterWriteTimeoutSeconds | quote }}
+            - name: LOOKUP_TIMEOUT_SECONDS
+              value: {{ .Values.lookupTimeoutSeconds | quote }}
             - name: DB_DRIVER
               value: {{ .Values.db.driver | quote }}
             - name: DB_DSN
