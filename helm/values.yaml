@@ -66,6 +66,30 @@ signAuth: aligned
 # own row in the dkim table; yarilo's own mail keeps its From domain's key.
 signDomain: ""
 
+# Signing rules: CEL expressions that decide per message whether it is
+# signed and with which domain's key. Empty: no rules. Each rule has a name and
+# up to three expressions; the first rule whose when holds decides, and what it
+# leaves unset stays as without rules. Without a SASL login nothing is signed,
+# whatever a rule says. The selector and key are always key_domain's row.
+#   when        bool, default true
+#   sign        bool, default as without rules (signAuth, signDomain)
+#   key_domain  string, default the From domain (signDomain when forwarded)
+# A rule sees headers (lower-cased name to its values), from_domain,
+# sasl_login, sasl_domain, client_addr, envelope_from and envelope_rcpt, never
+# the body. A header is the client's to set: a rule on a header holds only
+# when it also checks sasl_login, or the header comes from a trusted
+# component. A key_domain that is neither the From domain nor its parent
+# signs, but does not align for DMARC. A rule that fails at runtime, or a
+# key_domain without a key row, leaves the message unsigned and counts it in
+# dkim_rule_failures_total. Example:
+#   signRules:
+#     - name: yarilo-generated
+#       sign: 'sasl_login == "fwd_out" && !("x-sieve-redirected-from" in headers)'
+signRules: []
+# The most one rule expression may cost, CEL cost units: estimated at startup
+# for the worst message, and enforced on each one.
+signRulesCostLimit: 100000
+
 # The Postfix hops between yarilo and this signer: every message, yarilo's own
 # too, brings their Received. A message with more was forwarded. 0 when yarilo
 # hands mail to this signer's Postfix directly; every hop added in between

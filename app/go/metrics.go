@@ -10,8 +10,11 @@ import (
 
 var (
 	signResults = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "dkim_messages_total", Help: "Messages seen, by result: signed, no_key, no_from, unauthorized, tempfail, error.",
+		Name: "dkim_messages_total", Help: "Messages seen, by result: signed, no_key, no_from, unauthorized, not_signed_by_rule, rule_failed, tempfail, error.",
 	}, []string{"result"})
+	ruleFailures = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "dkim_rule_failures_total", Help: "Messages a signing rule left unsigned, by rule and reason: error (the expression failed or gave no domain name), no_key (key_domain has no key row).",
+	}, []string{"rule", "reason"})
 	keysLoaded = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "dkim_keys_loaded", Help: "Domains with a key in the cache.",
 	})

@@ -68,6 +68,12 @@ spec:
             - name: SIGN_DOMAIN
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.signRules }}
+            - name: SIGN_RULES
+              value: {{ toJson . | quote }}
+            {{- end }}
+            - name: SIGN_RULES_COST_LIMIT
+              value: {{ .Values.signRulesCostLimit | quote }}
             - name: SIGN_HOPS_BEFORE
               value: {{ .Values.signHopsBefore | quote }}
             - name: SIGN_HEADERS
