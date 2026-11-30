@@ -1,19 +1,18 @@
 # The stand's second release, dkim-milter-fwd, for relay-fwd-out's listener
-# (587): only relay-fwd logs in there, with yarilo's mail. Its own
-# mail (vacation, notify, reports) is signed with its From domain's key, a
-# redirect with the forwarder's. On top of values-sandbox.yaml:
+# (587): only relay-fwd logs in there, as fwd_out@d00001.test (Postfix gives
+# the login its domain), with yarilo's Sieve mail.
+# A message is signed only with its own From domain's key, never with another:
+# yarilo's own mail (vacation, rejection, notification) is signed, a redirect
+# (it carries X-Sieve-Redirected-From) is not, so its author's signature stays
+# the only one. SRS and ARC on relay-fwd-out keep their own domain. On top of
+# values-sandbox.yaml:
 #   helm upgrade --install dkim-milter-fwd helm -n yarilo-relay \
 #     -f helm_values/values-sandbox.yaml -f helm_values/values-sandbox-fwd.yaml
 signAuth: any
 
-# Forwarded mail (a Sieve redirect) is signed d=fwd.d00001.test, yarilo's own
-# mail with its From domain's key.
-signDomain: fwd.d00001.test
-
-# relay-fwd-out signs; relay-fwd's Received is the one hop before it. Only
-# with relay-fwd-out: while relay-fwd signs, a redirect may bring a single
-# Received and must stay on 0.
-signHopsBefore: 1
+signRules:
+  - name: yarilo-generated
+    sign: 'sasl_login == "fwd_out@d00001.test" && !("x-sieve-redirected-from" in headers)'
 
 vault:
   # A Secret of this release's own: two releases cannot own one Certificate.

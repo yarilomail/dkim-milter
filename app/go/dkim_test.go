@@ -969,6 +969,12 @@ func TestChartDefaultsMatchTheCode(t *testing.T) {
 	if v, ok := values["signDomain"]; !ok || v != `""` {
 		t.Errorf("signDomain = %q in values.yaml, want empty (off)", v)
 	}
+	if v, ok := values["signRules"]; !ok || v != "[]" {
+		t.Errorf("signRules = %q in values.yaml, want [] (no rules)", v)
+	}
+	if !regexp.MustCompile(`\{\{- with \.Values\.signRules \}\}\n\s+- name: SIGN_RULES\n\s+value: \{\{ toJson \. \| quote \}\}`).Match(tmpl) {
+		t.Error("deployment.yaml does not pass signRules as SIGN_RULES")
+	}
 	if !regexp.MustCompile(`\{\{- with \.Values\.signDomain \}\}\n\s+- name: SIGN_DOMAIN\n\s+value: \{\{ \. \| quote \}\}`).Match(tmpl) {
 		t.Error("deployment.yaml does not pass signDomain as SIGN_DOMAIN")
 	}
@@ -981,6 +987,7 @@ func TestChartDefaultsMatchTheCode(t *testing.T) {
 		{"keyCache.missTtlSeconds", "KEY_CACHE_MISS_TTL_SECONDS", defaultCacheMissTTL},
 		{"db.maxOpenConns", "DB_MAX_OPEN_CONNS", defaultDBMaxOpen},
 		{"signHopsBefore", "SIGN_HOPS_BEFORE", defaultSignHopsBefore},
+		{"signRulesCostLimit", "SIGN_RULES_COST_LIMIT", defaultSignRulesCostLimit},
 		{"milterReadTimeoutSeconds", "MILTER_READ_TIMEOUT_SECONDS", defaultMilterRead},
 		{"milterWriteTimeoutSeconds", "MILTER_WRITE_TIMEOUT_SECONDS", defaultMilterWrite},
 	} {
