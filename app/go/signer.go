@@ -40,6 +40,17 @@ type session struct {
 	// the client did not authenticate.
 	authUser string
 
+	// rules are SIGN_RULES; the fields below them are kept only when there
+	// are rules, which is also when the MTA sends the connect and RCPT
+	// steps.
+	rules []signRule
+	// clientAddr is the client's address, for the whole connection.
+	clientAddr   string
+	envelopeFrom string
+	envelopeRcpt []string
+	// fields is the header block by lower-cased name.
+	fields map[string][]string
+
 	signer *dkim.Signer
 	key    key
 	err    error
@@ -51,11 +62,15 @@ func (s *session) reset() {
 	}
 	s.headers.Reset()
 	s.from, s.queueID, s.authUser = "", "", ""
+	s.envelopeFrom, s.envelopeRcpt, s.fields = "", nil, nil
 	s.received = 0
 	s.signer, s.key, s.err = nil, key{}, nil
 }
 
-func (s *session) Connect(string, string, uint16, net.IP, *milter.Modifier) (milter.Response, error) {
+func (s *session) Connect(_ string, _ string, _ uint16, addr net.IP, _ *milter.Modifier) (milter.Response, error) {
+	if addr != nil {
+		s.clientAddr = addr.String()
+	}
 	return milter.RespContinue, nil
 }
 
@@ -66,10 +81,18 @@ func (s *session) Helo(string, *milter.Modifier) (milter.Response, error) {
 // MailFrom keeps the SASL login, which Postfix sends with MAIL FROM. It does
 // not read the queue id: with smtpd_delay_open_until_valid_rcpt Postfix has
 // none until the first accepted RCPT.
-func (s *session) MailFrom(_ string, m *milter.Modifier) (milter.Response, error) {
+func (s *session) MailFrom(from string, m *milter.Modifier) (milter.Response, error) {
 	s.reset()
 	s.authUser = strings.TrimSpace(m.Macros["{auth_authen}"])
+	if s.rules != nil {
+		s.envelopeFrom = envelopeAddr(from)
+	}
 	return milter.RespContinue, nil
+}
+
+// envelopeAddr is an SMTP path without its angle brackets.
+func envelopeAddr(path string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(path), "<"), ">")
 }
 
 // mayUse says whether the client may have mail of domain signed. Without
@@ -87,7 +110,10 @@ func (s *session) mayUse(domain string) bool {
 	return at >= 0 && login[at+1:] == domain
 }
 
-func (s *session) RcptTo(string, *milter.Modifier) (milter.Response, error) {
+func (s *session) RcptTo(rcpt string, _ *milter.Modifier) (milter.Response, error) {
+	if s.rules != nil {
+		s.envelopeRcpt = append(s.envelopeRcpt, envelopeAddr(rcpt))
+	}
 	return milter.RespContinue, nil
 }
 
@@ -101,6 +127,13 @@ func (s *session) Header(name, value string, _ *milter.Modifier) (milter.Respons
 	}
 	if strings.EqualFold(name, "Received") {
 		s.received++
+	}
+	if s.rules != nil {
+		if s.fields == nil {
+			s.fields = map[string][]string{}
+		}
+		k := strings.ToLower(name)
+		s.fields[k] = append(s.fields[k], value)
 	}
 	return milter.RespContinue, nil
 }
@@ -118,28 +151,52 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 	s.queueID = m.Macros["i"]
 	domain := fromDomain(s.from)
 	log := slog.With("queue_id", s.queueID, "domain", domain)
-	allowed := false
-	switch {
-	case domain == "":
+	if domain == "" {
 		signResults.WithLabelValues("no_from").Inc()
 		log.Info("dkim: not signed, no From domain")
 		return milter.RespAccept, nil
-	case s.forwarded():
+	}
+	def := ruleDecision{keyDomain: domain}
+	if s.forwarded() {
 		// The forwarder's own domain signs: the author's domain did not send
 		// this copy, and its key must not vouch for what another host passed.
-		domain = s.signDomain
-		log = slog.With("queue_id", s.queueID, "domain", domain, "forwarded", true)
-		allowed = s.authUser != ""
-	default:
-		allowed = s.mayUse(domain)
+		def.keyDomain = s.signDomain
+		log = slog.With("queue_id", s.queueID, "domain", def.keyDomain, "forwarded", true)
+		def.sign = s.authUser != ""
+	} else {
+		def.sign = s.mayUse(domain)
 	}
-	if !allowed {
+	// Without a login nothing is signed, rules or not.
+	if s.authUser == "" {
 		signResults.WithLabelValues("unauthorized").Inc()
 		log.Warn("dkim: not signed, the client may not sign for the From domain", "auth_user", s.authUser)
 		return milter.RespAccept, nil
 	}
+	d, err := decide(s.rules, ruleInput{
+		headers: s.fields, fromDomain: domain, saslLogin: s.authUser, clientAddr: s.clientAddr,
+		envelopeFrom: s.envelopeFrom, envelopeRcpt: s.envelopeRcpt,
+	}, def)
+	if err != nil {
+		ruleFailures.WithLabelValues(d.rule, "error").Inc()
+		signResults.WithLabelValues("rule_failed").Inc()
+		log.Warn("dkim: not signed, the signing rule failed", "rule", d.rule, "err", err)
+		return milter.RespAccept, nil
+	}
+	if d.rule != "" {
+		log = slog.With("queue_id", s.queueID, "domain", d.keyDomain, "rule", d.rule)
+	}
+	if !d.sign {
+		if def.sign {
+			signResults.WithLabelValues("not_signed_by_rule").Inc()
+			log.Info("dkim: not signed, by rule")
+		} else {
+			signResults.WithLabelValues("unauthorized").Inc()
+			log.Warn("dkim: not signed, the client may not sign for the From domain", "auth_user", s.authUser)
+		}
+		return milter.RespAccept, nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
-	k, ok, err := s.keys.lookup(ctx, domain)
+	k, ok, err := s.keys.lookup(ctx, d.keyDomain)
 	cancel()
 	if err != nil {
 		// lookup fails only as errUnavailable: no key in the cache and none to
@@ -150,6 +207,9 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 		return milter.RespTempFail, nil
 	}
 	if !ok {
+		if d.keyDomain != def.keyDomain {
+			ruleFailures.WithLabelValues(d.rule, "no_key").Inc()
+		}
 		signResults.WithLabelValues("no_key").Inc()
 		log.Info("dkim: not signed, no key for the domain")
 		return milter.RespAccept, nil

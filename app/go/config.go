@@ -64,6 +64,11 @@ type config struct {
 	// policy is SIGN_HEADERS, OMIT_HEADERS, OVERSIGN_HEADERS and
 	// CANONICALIZATION.
 	policy *headerPolicy
+	// signRules is SIGN_RULES, compiled; nil without rules.
+	signRules []signRule
+	// signRulesCostLimit is SIGN_RULES_COST_LIMIT: the most one expression
+	// may cost, estimated at startup and enforced per message.
+	signRulesCostLimit int
 }
 
 // defaultQueries read one domain's newest row, the domain compared without
@@ -166,6 +171,12 @@ func loadConfig() (config, error) {
 	}
 	if c.policy, err = newHeaderPolicy(env("SIGN_HEADERS", defaultSignHeaders), env("OMIT_HEADERS", defaultOmitHeaders),
 		env("OVERSIGN_HEADERS", defaultOversignHeaders), env("CANONICALIZATION", defaultCanonicalization)); err != nil {
+		return c, err
+	}
+	if c.signRulesCostLimit, err = positive("SIGN_RULES_COST_LIMIT", defaultSignRulesCostLimit); err != nil {
+		return c, err
+	}
+	if c.signRules, err = parseSignRules(os.Getenv("SIGN_RULES"), uint64(c.signRulesCostLimit)); err != nil {
 		return c, err
 	}
 	def, ok := defaultQueries[c.dbDriver]

@@ -93,12 +93,19 @@ func waitReady(ctx context.Context, fetch func(context.Context, string) (row, bo
 // connection, adding only the signature header, signing only for an
 // authenticated client as SIGN_AUTH allows.
 func newMilterServer(cfg config, cache *keyCache) *milter.Server {
+	// The connect and RCPT steps carry only what rules see: without rules
+	// the MTA skips them.
+	protocol := milter.OptNoHelo
+	if len(cfg.signRules) == 0 {
+		protocol |= milter.OptNoConnect | milter.OptNoRcptTo
+	}
 	return &milter.Server{
 		NewMilter: func() milter.Milter {
-			return &session{keys: cache, signAuth: cfg.signAuth, signDomain: cfg.signDomain, hopsBefore: cfg.signHopsBefore, policy: cfg.policy}
+			return &session{keys: cache, signAuth: cfg.signAuth, signDomain: cfg.signDomain, hopsBefore: cfg.signHopsBefore,
+				policy: cfg.policy, rules: cfg.signRules}
 		},
 		Actions:  milter.OptAddHeader,
-		Protocol: milter.OptNoConnect | milter.OptNoHelo | milter.OptNoRcptTo,
+		Protocol: protocol,
 		// Bounds a connection that stops talking; the library also refuses
 		// packets over 1 MiB, so a peer cannot make it allocate more.
 		ReadTimeout:  cfg.milterRead,
@@ -143,7 +150,15 @@ func run() error {
 	slog.Info("dkim-milter: listening", "addr", cfg.listenAddr, "db", cfg.dbDriver, "decrypt", cfg.decrypt,
 		"sign_auth", cfg.signAuth, "sign_domain", cfg.signDomain, "sign_hops_before", cfg.signHopsBefore,
 		"db_max_open", cfg.dbMaxOpen, "read_timeout", cfg.milterRead.String(),
-		"cache_size", cfg.cacheSize, "cache_ttl", cfg.cacheTTL.String(), "miss_ttl", cfg.cacheMissTTL.String())
+		"cache_size", cfg.cacheSize, "cache_ttl", cfg.cacheTTL.String(), "miss_ttl", cfg.cacheMissTTL.String(),
+		"sign_rules", len(cfg.signRules), "sign_rules_cost_limit", cfg.signRulesCostLimit)
+	for _, r := range cfg.signRules {
+		slog.Info("dkim-milter: signing rule", "rule", r.name)
+	}
+	for rule, domains := range alignmentNotes(cfg.signRules) {
+		slog.Warn("dkim-milter: signing rule sets key_domain; a key domain that is neither the From domain nor its parent does not align for DMARC",
+			"rule", rule, "domains", domains)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	select {
