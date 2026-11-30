@@ -1,5 +1,6 @@
 # The stand's second release, dkim-milter-fwd, for relay-fwd-out's listener
-# (587): only relay-fwd logs in there, as fwd_out, with yarilo's Sieve mail.
+# (587): only relay-fwd logs in there, as fwd_out@d00001.test (Postfix gives
+# the login its domain), with yarilo's Sieve mail.
 # A message is signed only with its own From domain's key, never with another:
 # yarilo's own mail (vacation, rejection, notification) is signed, a redirect
 # (it carries X-Sieve-Redirected-From) is not, so its author's signature stays
@@ -11,7 +12,7 @@ signAuth: any
 
 signRules:
   - name: yarilo-generated
-    sign: 'sasl_login == "fwd_out" && !("x-sieve-redirected-from" in headers)'
+    sign: 'sasl_login == "fwd_out@d00001.test" && !("x-sieve-redirected-from" in headers)'
 
 vault:
   # A Secret of this release's own: two releases cannot own one Certificate.
