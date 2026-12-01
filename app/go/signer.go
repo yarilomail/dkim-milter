@@ -19,18 +19,11 @@ type session struct {
 	keys *keyCache
 	// signAuth is SIGN_AUTH: aligned or any.
 	signAuth string
-	// signDomain is SIGN_DOMAIN, empty when forwarded mail is not told apart.
-	signDomain string
-	// hopsBefore is SIGN_HOPS_BEFORE: Received fields every message brings.
-	hopsBefore int
 	// policy is which fields are signed and how; nil is the default.
 	policy  *headerPolicy
 	headers bytes.Buffer
-	// received counts the Received fields the message came with. Postfix
-	// does not pass the one it adds itself.
-	received int
-	from     string
-	queueID  string
+	from    string
+	queueID string
 	// authUser is the SASL login ({auth_authen}) of the client, empty when
 	// the client did not authenticate.
 	authUser string
@@ -58,7 +51,6 @@ func (s *session) reset() {
 	s.headers.Reset()
 	s.from, s.queueID, s.authUser = "", "", ""
 	s.envelopeFrom, s.envelopeRcpt, s.fields = "", nil, nil
-	s.received = 0
 	s.signer, s.key, s.err = nil, key{}, nil
 }
 
@@ -120,9 +112,6 @@ func (s *session) Header(name, value string, _ *milter.Modifier) (milter.Respons
 	if strings.EqualFold(name, "From") && s.from == "" {
 		s.from = value
 	}
-	if strings.EqualFold(name, "Received") {
-		s.received++
-	}
 	if s.rules != nil {
 		if s.fields == nil {
 			s.fields = map[string][]string{}
@@ -131,13 +120,6 @@ func (s *session) Header(name, value string, _ *milter.Modifier) (milter.Respons
 		s.fields[k] = append(s.fields[k], value)
 	}
 	return milter.RespContinue, nil
-}
-
-// forwarded says whether the message came through more hops than the ones
-// between yarilo and this signer. Postfix hides its own Received from
-// milters, so yarilo's own mail brings exactly hopsBefore of them.
-func (s *session) forwarded() bool {
-	return s.signDomain != "" && s.received > s.hopsBefore
 }
 
 // Headers picks the key; a message that will not be signed is accepted here,
@@ -151,16 +133,7 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 		log.Info("dkim: not signed, no From domain")
 		return milter.RespAccept, nil
 	}
-	def := ruleDecision{keyDomain: domain}
-	if s.forwarded() {
-		// The forwarder's own domain signs: the author's domain did not send
-		// this copy, and its key must not vouch for what another host passed.
-		def.keyDomain = s.signDomain
-		log = slog.With("queue_id", s.queueID, "domain", def.keyDomain, "forwarded", true)
-		def.sign = s.authUser != ""
-	} else {
-		def.sign = s.mayUse(domain)
-	}
+	def := ruleDecision{keyDomain: domain, sign: s.mayUse(domain)}
 	// Without a login nothing is signed, rules or not.
 	if s.authUser == "" {
 		signResults.WithLabelValues("unauthorized").Inc()

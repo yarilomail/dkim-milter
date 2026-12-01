@@ -10,7 +10,6 @@ Licensed under **AGPLv3**, see [LICENSE](LICENSE). **Website:** [yarilomail.org]
 
 - Signs each message with the DKIM key of its `From:` domain, RSA or Ed25519, `relaxed/simple` by default. The header fields signed, never signed and oversigned, and the canonicalization, are chart values; a field is signed only when the message has it, and `From` is always signed and guarded against one added later.
 - Signs only for a client that logged in with SASL: by default a login of the `From:` domain.
-- Signs a forwarded message (a Sieve `redirect`) with the forwarder's own domain instead of the author's.
 - Signing rules in CEL, compiled at startup: per message, whether to sign and with which domain's key, from the headers, the SASL login, the client address and the envelope. A rule that cannot compile or may cost too much stops startup.
 - Reads keys per domain from a `dkim` table in PostgreSQL or MySQL, private keys encrypted with Vault Transit, into a bounded cache that keeps signing while the database or Vault is down.
 - Never refuses mail; a message it cannot sign goes out unsigned, and only a domain it has never read waits for the key.

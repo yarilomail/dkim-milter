@@ -1,15 +1,15 @@
 # keptemail's second release, dkim-milter-fwd, for relay-fwd-out's listener
-# (587), where only relay-fwd logs in with yarilo's mail: its own
-# mail is signed with its From domain's key, a redirect with the
-# forwarder's. On top of values-keptemail.yaml.
+# (587), where only relay-fwd logs in with yarilo's mail. A message is signed
+# only with its own From domain's key: yarilo's own mail (vacation, rejection,
+# notification) is signed, a redirect (it carries X-Sieve-Redirected-From,
+# which yarilo adds) is not, so its author's signature stays the only one.
+# The rule needs no login check: only relay-fwd logs in here, the same trust
+# signAuth: any rests on. On top of values-keptemail.yaml.
 signAuth: any
 
-# Forwarded mail (a Sieve redirect) is signed d=fwd.keptemail.com, yarilo's own
-# mail with its From domain's key.
-signDomain: fwd.keptemail.com
-
-# relay-fwd-out signs; relay-fwd's Received is the one hop before it.
-signHopsBefore: 1
+signRules:
+  - name: yarilo-generated
+    sign: '!("x-sieve-redirected-from" in headers)'
 
 networkPolicy:
   postfix:

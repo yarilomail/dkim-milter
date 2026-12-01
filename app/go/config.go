@@ -21,10 +21,9 @@ const (
 	// session; it only frees connections that nobody will use again.
 	defaultMilterRead = 3600
 	// defaultLookupTimeout bounds one key lookup, in seconds.
-	defaultLookupTimeout  = 10
-	defaultMilterWrite    = 60
-	defaultSignHopsBefore = 0
-	defaultSATokenFile    = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+	defaultLookupTimeout = 10
+	defaultMilterWrite   = 60
+	defaultSATokenFile   = "/var/run/secrets/kubernetes.io/serviceaccount/token"
 
 	// SIGN_AUTH: which authenticated clients have mail signed. aligned: a
 	// login whose domain is the From domain. any: every login, for a
@@ -34,8 +33,8 @@ const (
 	signAuthAny     = "any"
 )
 
-// validSignDomain is a domain name: labels of letters, digits and hyphens.
-var validSignDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
+// validDomain is a domain name (a rule's key_domain): labels of letters, digits and hyphens.
+var validDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 
 type config struct {
 	listenAddr  string
@@ -60,12 +59,6 @@ type config struct {
 	lookupTimeout time.Duration
 
 	signAuth string
-	// signDomain is SIGN_DOMAIN: when set, a forwarded message is signed
-	// with this domain's key instead of its From domain's.
-	signDomain string
-	// signHopsBefore is SIGN_HOPS_BEFORE: the Postfix hops between yarilo and
-	// this signer, whose Received every message brings.
-	signHopsBefore int
 	// policy is SIGN_HEADERS, OMIT_HEADERS, OVERSIGN_HEADERS and
 	// CANONICALIZATION.
 	policy *headerPolicy
@@ -83,15 +76,6 @@ type config struct {
 var defaultQueries = map[string]string{
 	"postgres": "SELECT domain, selector, private_key_enc FROM dkim WHERE lower(trim(domain)) = $1 AND selector <> 'arc' AND selector NOT LIKE 'arc-%' ORDER BY created_at DESC, id DESC LIMIT 1",
 	"mysql":    "SELECT domain, selector, private_key_enc FROM dkim WHERE lower(trim(domain)) = ? AND selector <> 'arc' AND selector NOT LIKE 'arc-%' ORDER BY created_at DESC, id DESC LIMIT 1",
-}
-
-// nonNegative reads a whole number of zero or more.
-func nonNegative(name string, def int) (int, error) {
-	v, err := strconv.Atoi(env(name, strconv.Itoa(def)))
-	if err != nil || v < 0 {
-		return 0, fmt.Errorf("config: %s %q: a whole number of 0 or more", name, os.Getenv(name))
-	}
-	return v, nil
 }
 
 // positive reads a whole number above zero.
@@ -171,13 +155,6 @@ func loadConfig() (config, error) {
 	case signAuthAligned, signAuthAny:
 	default:
 		return c, fmt.Errorf("config: SIGN_AUTH %q: aligned or any", c.signAuth)
-	}
-	c.signDomain = strings.ToLower(strings.TrimSpace(os.Getenv("SIGN_DOMAIN")))
-	if c.signDomain != "" && !validSignDomain.MatchString(c.signDomain) {
-		return c, fmt.Errorf("config: SIGN_DOMAIN %q: a domain name", c.signDomain)
-	}
-	if c.signHopsBefore, err = nonNegative("SIGN_HOPS_BEFORE", defaultSignHopsBefore); err != nil {
-		return c, err
 	}
 	if c.policy, err = newHeaderPolicy(env("SIGN_HEADERS", defaultSignHeaders), env("OMIT_HEADERS", defaultOmitHeaders),
 		env("OVERSIGN_HEADERS", defaultOversignHeaders), env("CANONICALIZATION", defaultCanonicalization)); err != nil {
