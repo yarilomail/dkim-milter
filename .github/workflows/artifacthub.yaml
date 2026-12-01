@@ -1,0 +1,35 @@
+name: Artifact Hub metadata
+
+# Artifact Hub reads an OCI repository's metadata from its artifacthub.io tag.
+# Metadata only, so pushing it again is harmless; run by hand to publish it
+# without a release.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - artifacthub-repo.yml
+  workflow_dispatch:
+
+jobs:
+  push:
+    name: Push the metadata
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+
+      - name: Push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GH_TOKEN}" | oras login ghcr.io --username "${{ github.actor }}" --password-stdin
+          oras push "ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/dkim-milter:artifacthub.io" \
+            --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+            artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
