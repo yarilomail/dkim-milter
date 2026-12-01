@@ -2,5 +2,27 @@ apiVersion: v2
 name: dkim-milter
 description: Postfix milter that DKIM-signs each message with the key of its From domain
 type: application
-version: 0.1.4
-appVersion: "0.1.4"
+version: 0.1.5
+appVersion: "0.1.5"
+
+# Shown on the Artifact Hub package page.
+annotations:
+  artifacthub.io/license: AGPL-3.0
+  artifacthub.io/links: |
+    - name: Website
+      url: https://yarilomail.org
+    - name: Documentation
+      url: https://doc.yarilomail.org/latest/relay/dkim_milter.html
+    - name: Source
+      url: https://github.com/yarilomail/dkim-milter
+
+keywords:
+  - dkim
+  - milter
+  - mail
+  - email
+  - kubernetes
+icon: https://raw.githubusercontent.com/yarilomail/yarilo/main/docs/icon.svg
+home: https://yarilomail.org
+sources:
+  - https://github.com/yarilomail/dkim-milter

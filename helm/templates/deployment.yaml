@@ -49,6 +49,8 @@ spec:
               value: {{ .Values.milterReadTimeoutSeconds | quote }}
             - name: MILTER_WRITE_TIMEOUT_SECONDS
               value: {{ .Values.milterWriteTimeoutSeconds | quote }}
+            - name: LOOKUP_TIMEOUT_SECONDS
+              value: {{ .Values.lookupTimeoutSeconds | quote }}
             - name: DB_DRIVER
               value: {{ .Values.db.driver | quote }}
             - name: DB_DSN
@@ -64,18 +66,12 @@ spec:
             {{- end }}
             - name: SIGN_AUTH
               value: {{ .Values.signAuth | quote }}
-            {{- with .Values.signDomain }}
-            - name: SIGN_DOMAIN
-              value: {{ . | quote }}
-            {{- end }}
             {{- with .Values.signRules }}
             - name: SIGN_RULES
               value: {{ toJson . | quote }}
             {{- end }}
             - name: SIGN_RULES_COST_LIMIT
               value: {{ .Values.signRulesCostLimit | quote }}
-            - name: SIGN_HOPS_BEFORE
-              value: {{ .Values.signHopsBefore | quote }}
             - name: SIGN_HEADERS
               value: {{ .Values.signHeaders | quote }}
             - name: OMIT_HEADERS

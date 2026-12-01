@@ -101,7 +101,7 @@ func newMilterServer(cfg config, cache *keyCache) *milter.Server {
 	}
 	return &milter.Server{
 		NewMilter: func() milter.Milter {
-			return &session{keys: cache, signAuth: cfg.signAuth, signDomain: cfg.signDomain, hopsBefore: cfg.signHopsBefore,
+			return &session{keys: cache, signAuth: cfg.signAuth,
 				policy: cfg.policy, rules: cfg.signRules}
 		},
 		Actions:  milter.OptAddHeader,
@@ -128,7 +128,7 @@ func run() error {
 		return err
 	}
 	fetch := sqlRow(db, cfg.query)
-	cache := newKeyCache(fetch, dec, cfg.cacheSize, cfg.cacheTTL, cfg.cacheMissTTL)
+	cache := newKeyCache(fetch, dec, cfg.cacheSize, cfg.cacheTTL, cfg.cacheMissTTL, cfg.lookupTimeout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -148,8 +148,8 @@ func run() error {
 	}
 	srv := newMilterServer(cfg, cache)
 	slog.Info("dkim-milter: listening", "addr", cfg.listenAddr, "db", cfg.dbDriver, "decrypt", cfg.decrypt,
-		"sign_auth", cfg.signAuth, "sign_domain", cfg.signDomain, "sign_hops_before", cfg.signHopsBefore,
-		"db_max_open", cfg.dbMaxOpen, "read_timeout", cfg.milterRead.String(),
+		"sign_auth", cfg.signAuth,
+		"db_max_open", cfg.dbMaxOpen, "read_timeout", cfg.milterRead.String(), "lookup_timeout", cfg.lookupTimeout.String(),
 		"cache_size", cfg.cacheSize, "cache_ttl", cfg.cacheTTL.String(), "miss_ttl", cfg.cacheMissTTL.String(),
 		"sign_rules", len(cfg.signRules), "sign_rules_cost_limit", cfg.signRulesCostLimit)
 	for _, r := range cfg.signRules {
