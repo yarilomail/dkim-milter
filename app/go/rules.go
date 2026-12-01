@@ -22,8 +22,7 @@ import (
 //
 //	when        bool, default true: whether this rule applies
 //	sign        bool, default as without rules
-//	key_domain  string, default as without rules: the From domain, or
-//	            SIGN_DOMAIN for forwarded mail
+//	key_domain  string, default the From domain
 //
 // The first rule whose when holds decides; what it does not set stays as
 // without rules. The selector and key are the key_domain row's, never the
@@ -249,7 +248,7 @@ func decide(rules []signRule, in ruleInput, def ruleDecision) (ruleDecision, err
 				return d, fmt.Errorf("key_domain: %w", err)
 			}
 			v = strings.ToLower(strings.TrimSpace(v))
-			if !validSignDomain.MatchString(v) {
+			if !validDomain.MatchString(v) {
 				return d, fmt.Errorf("%w: %q", errRuleKeyDomain, v)
 			}
 			d.keyDomain = v

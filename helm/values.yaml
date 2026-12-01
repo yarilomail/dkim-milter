@@ -63,21 +63,14 @@ db:
 # any: every login, for a listener where only trusted accounts can log in.
 signAuth: aligned
 
-# The forwarder's domain, only for the listener where yarilo's Sieve sender
-# logs in. Empty: every message is signed with its From domain's key. Set:
-# a message that brings more Received than signHopsBefore (Postfix hides its
-# own) was forwarded (a Sieve redirect) and is signed d= this domain with its
-# own row in the dkim table; yarilo's own mail keeps its From domain's key.
-signDomain: ""
-
 # Signing rules: CEL expressions that decide per message whether it is
 # signed and with which domain's key. Empty: no rules. Each rule has a name and
 # up to three expressions; the first rule whose when holds decides, and what it
 # leaves unset stays as without rules. Without a SASL login nothing is signed,
 # whatever a rule says. The selector and key are always key_domain's row.
 #   when        bool, default true
-#   sign        bool, default as without rules (signAuth, signDomain)
-#   key_domain  string, default the From domain (signDomain when forwarded)
+#   sign        bool, default as without rules (signAuth)
+#   key_domain  string, default the From domain
 # A rule sees headers (lower-cased name to its values), from_domain,
 # sasl_login, sasl_domain, client_addr, envelope_from and envelope_rcpt, never
 # the body. A header is the client's to set: a rule on a header holds only
@@ -88,17 +81,11 @@ signDomain: ""
 # dkim_rule_failures_total. Example:
 #   signRules:
 #     - name: yarilo-generated
-#       sign: 'sasl_login == "fwd_out" && !("x-sieve-redirected-from" in headers)'
+#       sign: 'sasl_login == "fwd_out@example.org" && !("x-sieve-redirected-from" in headers)'
 signRules: []
 # The most one rule expression may cost, CEL cost units: estimated at startup
 # for the worst message, and enforced on each one.
 signRulesCostLimit: 100000
-
-# The Postfix hops between yarilo and this signer: every message, yarilo's own
-# too, brings their Received. A message with more was forwarded. 0 when yarilo
-# hands mail to this signer's Postfix directly; every hop added in between
-# raises it by one.
-signHopsBefore: 0
 
 # Which header fields the signature covers, as comma-separated names. A list
 # with * is a change to the standard list (+Name adds, -Name removes); one
