@@ -8,6 +8,7 @@ on:
     paths:
       - "app/**"
       - "helm/**"
+      - "hack/**"
       - ".github/workflows/ci.yaml"
   workflow_dispatch:
   # No path filter: Lint and Test are required checks, so every PR must get them.
@@ -94,6 +95,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+      # The keyless cosign signature of the chart is issued for this workflow's identity.
+      id-token: write
 
     steps:
       - name: Checkout
@@ -201,6 +204,45 @@ jobs:
             docker push --quiet "$tag" >/dev/null
             echo "$tag $(docker inspect --format '{{join .RepoDigests " "}}' "$tag")"
           done
+
+      ## The chart goes to ghcr.io/<owner>/charts on a release, which Artifact
+      ## Hub indexes, and to charts-dev on every develop build, so the signing
+      ## step has run long before a release depends on it.
+      - name: Set up Helm
+        if: github.ref_name == 'develop' || steps.version.outputs.is_release == 'true'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+        with:
+          version: v3.19.0
+
+      - name: Set up ORAS
+        if: github.ref_name == 'develop' || steps.version.outputs.is_release == 'true'
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+
+      - name: Install cosign
+        if: github.ref_name == 'develop' || steps.version.outputs.is_release == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - name: Push and sign the Helm chart
+        if: github.ref_name == 'develop' || steps.version.outputs.is_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts-dev"
+          if [ "${{ steps.version.outputs.is_release }}" = true ]; then
+            REPO="ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts"
+          fi
+          VERSION="${{ steps.version.outputs.app_version }}"
+          echo "${GH_TOKEN}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+          echo "${GH_TOKEN}" | cosign login ghcr.io --username "${{ github.actor }}" --password-stdin
+          echo "${GH_TOKEN}" | oras login ghcr.io --username "${{ github.actor }}" --password-stdin
+          # A published chart version is never overwritten.
+          if ! helm show chart "oci://${REPO}/dkim-milter" --version "${VERSION}" >/dev/null 2>&1; then
+            helm package helm --destination "${RUNNER_TEMP}/chart"
+            helm push "${RUNNER_TEMP}/chart/dkim-milter-${VERSION}.tgz" "oci://${REPO}"
+          fi
+          hack/release/sign-chart.sh "${REPO}/dkim-milter" "${VERSION}" ci.yaml
 
       - name: Generate release notes
         if: steps.version.outputs.is_release == 'true'
