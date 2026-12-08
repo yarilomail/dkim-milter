@@ -24,8 +24,11 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  # Lint and Test are required PR checks; a push only lands a commit a PR
+  # has already checked, so push runs build alone.
   lint:
     name: Lint
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -53,6 +56,7 @@ jobs:
 
   test:
     name: Test
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     permissions:
       checks: write
@@ -87,7 +91,6 @@ jobs:
   build:
     name: Build & Push
     if: github.event_name == 'push'
-    needs: [lint, test]
     runs-on: ubuntu-24.04
     concurrency:
       group: build-main-${{ github.ref }}
