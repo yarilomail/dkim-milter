@@ -29,8 +29,8 @@ Postfix milter in Go that DKIM-signs each message with the key of its `From:` do
 **Stack**
 
 - Go 1.27 (`alpine:3.25` runtime image)
-- `github.com/0kaba0hub/go-milter` v0.5.0 (milter protocol)
-- `github.com/emersion/go-msgauth` v0.7.0 (DKIM, RSA and Ed25519)
+- `github.com/0kaba0hub/go-milter` v0.5.1 (milter protocol)
+- `github.com/emersion/go-msgauth` v0.7.1 (DKIM, RSA and Ed25519)
 - `github.com/jackc/pgx/v5`, `github.com/go-sql-driver/mysql` (key table)
 - Vault Transit over HTTP, Kubernetes auth
 - `log/slog` JSON logs, Prometheus metrics
@@ -39,9 +39,13 @@ Postfix milter in Go that DKIM-signs each message with the key of its `From:` do
 
 ```
 dkim-milter/
-|- app/go/          main.go config.go keys.go vault.go signer.go metrics.go, tests, Dockerfile
-|- helm/            chart: Deployment, Service, ServiceAccount, NetworkPolicy, Vault CA Certificate
-|- helm_values/     values-sandbox.yaml (MySQL, Vault), values-keptemail.yaml (PostgreSQL, Vault), *-fwd.yaml (second release, SIGN_AUTH any, a signing rule)
+|- app/go/          main.go config.go keys.go vault.go signer.go headers.go
+|                   rules.go metrics.go, tests, Dockerfile
+|- helm/            chart: Deployment, Service, ServiceAccount, NetworkPolicy,
+|                   Vault CA Certificate
+|- helm_values/     values-sandbox.yaml (MySQL, Vault), values-keptemail.yaml
+|                   (PostgreSQL, Vault), *-fwd.yaml (second release,
+|                   SIGN_AUTH any, a signing rule)
 |- schema/          postgres.sql, mysql.sql
 `- doc/             this document, architecture diagram
 ```
@@ -63,8 +67,13 @@ dkim-milter/
 | `DB_DRIVER` / `DB_DSN` / `DB_MAX_OPEN_CONNS` | `postgres` / --- / `10` | database |
 | `DKIM_SQL_QUERY` | `SELECT domain, selector, private_key_enc FROM dkim WHERE lower(trim(domain)) = $1 ORDER BY created_at DESC, id DESC LIMIT 1` (`?` for mysql) | one domain's newest row |
 | `MILTER_READ_TIMEOUT_SECONDS` / `MILTER_WRITE_TIMEOUT_SECONDS` | `3600` / `60` | milter connection timeouts |
+| `LOOKUP_TIMEOUT_SECONDS` | `10` | one key read, the database query and the Vault decrypt together; past it the message is tempfailed unless the key is cached |
 | `KEY_DECRYPT` | `vault` | `vault` or `none` |
 | `SIGN_AUTH` | `aligned` | `aligned` or `any`; no login, no signature |
+| `SIGN_RULES` / `SIGN_RULES_COST_LIMIT` | --- / `100000` | signing rules, a JSON list of CEL rules deciding per message whether to sign and with which domain's key; the most one rule expression may cost |
+| `SIGN_HEADERS` | `*` and `+Message-ID`, `+MIME-Version`, `+Content-Type`, `+Content-Transfer-Encoding`, comma-separated | header fields the signature covers; `*` is the standard list |
+| `OMIT_HEADERS` / `OVERSIGN_HEADERS` | `*` / `From` | fields never signed; fields listed in `h=` once more than the message has them |
+| `CANONICALIZATION` | `relaxed/simple` | header/body, each `relaxed` or `simple` |
 | `KEY_CACHE_SIZE` / `KEY_CACHE_TTL_SECONDS` / `KEY_CACHE_MISS_TTL_SECONDS` | `10000` / `600` / `60` | key cache |
 | `VAULT_ADDR` / `VAULT_ROLE` | --- | required with `vault` |
 | `VAULT_AUTH_PATH` / `VAULT_TRANSIT_PATH` / `VAULT_TRANSIT_KEY` | `kubernetes` / `transit` / `dkim` | mounts and key |
