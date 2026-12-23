@@ -10,6 +10,10 @@ updates:
     labels:
       - dependencies
     open-pull-requests-limit: 5
+    # modernc.org/libc moves only together with modernc.org/sqlite, to the
+    # exact version sqlite requires.
+    ignore:
+      - dependency-name: modernc.org/libc
 
   - package-ecosystem: github-actions
     directory: /
