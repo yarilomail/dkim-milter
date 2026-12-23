@@ -28,7 +28,7 @@ Postfix milter in Go that DKIM-signs each message with the key of its `From:` do
 
 **Stack**
 
-- Go 1.27 (`alpine:3.24` runtime image)
+- Go 1.27 (`alpine:3.25` runtime image)
 - `github.com/0kaba0hub/go-milter` v0.5.0 (milter protocol)
 - `github.com/emersion/go-msgauth` v0.7.0 (DKIM, RSA and Ed25519)
 - `github.com/jackc/pgx/v5`, `github.com/go-sql-driver/mysql` (key table)
