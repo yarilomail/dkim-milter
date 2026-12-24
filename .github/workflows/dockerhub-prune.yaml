@@ -26,14 +26,19 @@ jobs:
           CONFIRM: ${{ inputs.confirm }}
         run: |
           set -euo pipefail
-          jwt=$(curl -sf -H 'Content-Type: application/json' \
-            -d "{\"username\": \"0kaba0\", \"password\": \"${HUB_TOKEN}\"}" \
-            https://hub.docker.com/v2/users/login | jq -r .token)
+          # The token goes on stdin, never in an argument; jq quotes it.
+          jwt=$(jq -n --arg u 0kaba0 '{username: $u, password: env.HUB_TOKEN}' |
+            curl -sf -H 'Content-Type: application/json' --data @- \
+              https://hub.docker.com/v2/users/login | jq -r .token)
           echo "::add-mask::${jwt}"
+          # The bearer token too reaches curl from a file, not an argument.
+          auth="${RUNNER_TEMP}/hub-auth"
+          (umask 077; printf 'Authorization: Bearer %s\n' "$jwt" > "$auth")
+          trap 'rm -f "$auth"' EXIT
           tags() {
             local url="https://hub.docker.com/v2/repositories/${HUB_REPO}/tags?page_size=100"
             while [ -n "$url" ] && [ "$url" != null ]; do
-              page=$(curl -sf -H "Authorization: Bearer ${jwt}" "$url")
+              page=$(curl -sf -H @"$auth" "$url")
               jq -r '.results[].name' <<< "$page"
               url=$(jq -r .next <<< "$page")
             done
@@ -48,7 +53,7 @@ jobs:
             exit 0
           fi
           for t in $drop; do
-            curl -sf -X DELETE -H "Authorization: Bearer ${jwt}" \
+            curl -sf -X DELETE -H @"$auth" \
               "https://hub.docker.com/v2/repositories/${HUB_REPO}/tags/${t}/" \
               && echo "deleted ${t}" || { echo "::error::delete ${t} failed"; exit 1; }
           done
